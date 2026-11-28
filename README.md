@@ -21,6 +21,7 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server that e
   - [Tool Call Auditability](#tool-call-auditability)
   - [Environment Variables Reference](#environment-variables-reference)
 - [Deployment](#deployment)
+  - [Deploy for Claude with one script](#deploy-for-claude-with-one-script)
   - [Local Container Deployment (Docker / Podman)](#local-container-deployment-docker--podman)
   - [Google Cloud Run Deployment](#google-cloud-run-deployment)
 - [Try It Out](#try-it-out)
@@ -295,6 +296,16 @@ Both OAuth state storage (`GOOGLE_ADS_MCP_STORAGE_*`) and optional audit record 
 ## Deployment
 
 Remote and containerized deployments run in Streamable HTTP mode using the FastMCP OAuth Proxy (`GOOGLE_ADS_MCP_OAUTH_CLIENT_ID` and `GOOGLE_ADS_MCP_OAUTH_CLIENT_SECRET`).
+
+### Deploy for Claude with one script
+
+`scripts/deploy_cloud_run.sh` deploys the server to Cloud Run with Google OAuth, Firestore-backed sessions and secrets in Secret Manager, so it works as a Claude custom connector on web, desktop and mobile.
+
+1. In the Google Cloud console, enable the Google Ads API and apply for Explorer access on its Overview page (test accounts only without it). In Google Auth Platform, set the audience to External, add yourself as a test user and add the `https://www.googleapis.com/auth/adwords` scope.
+2. In [Cloud Shell](https://shell.cloud.google.com), clone this repository and run `./scripts/deploy_cloud_run.sh`. It prints the redirect URI for the OAuth client (Web application) and asks for the client ID and secret.
+3. In Claude, add a custom connector with the URL the script prints (`https://google-ads-mcp-PROJECT_NUMBER.REGION.run.app/mcp`) and sign in with Google.
+
+Run the script again to deploy new code. Settings such as `REGION` (default `europe-west1`) and `LOGIN_CUSTOMER_ID` are described at the top of the script.
 
 ### Local Container Deployment (Docker / Podman)
 
