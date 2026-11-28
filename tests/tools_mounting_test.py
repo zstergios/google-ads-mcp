@@ -36,6 +36,7 @@ class TestToolsMounting(unittest.IsolatedAsyncioTestCase):
                     "metadata": True,
                     "labels": True,
                     "assets": True,
+                    "manage": True,
                 }
             }
         )
@@ -54,6 +55,24 @@ class TestToolsMounting(unittest.IsolatedAsyncioTestCase):
         self.assertIn("labels_manage_label_associations", tool_names)
         self.assertIn("assets_create_asset", tool_names)
         self.assertIn("assets_upload_video_asset", tool_names)
+        self.assertIn("manage_mutate", tool_names)
+        self.assertIn("manage_replace_final_urls", tool_names)
+        self.assertIn("manage_set_status", tool_names)
+        self.assertIn("manage_update_budget", tool_names)
+
+    @patch("ads_mcp.config.ToolsConfig.load")
+    async def test_manage_namespace_can_be_disabled(self, mock_load):
+        """Tests that disabling `manage` leaves no account management tools."""
+        mock_load.return_value = ToolsConfig(
+            {"namespaces": {"search": True, "manage": False}}
+        )
+
+        parent = FastMCP("Test Parent")
+        initialize_and_mount_tools(parent)
+
+        tool_names = [t.name for t in await parent.list_tools()]
+        self.assertIn("search_search", tool_names)
+        self.assertFalse(any(n.startswith("manage_") for n in tool_names))
 
     @patch("ads_mcp.config.ToolsConfig.load")
     async def test_mounting_disabled_namespaces(self, mock_load):

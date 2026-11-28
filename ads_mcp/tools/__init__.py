@@ -17,3 +17,7 @@
 from fastmcp import FastMCP
 
 assets_mcp = FastMCP("assets")
+
+# Account management tools (campaigns, budgets, ads, URLs, generic mutate).
+# Shared by every `manage_*` module so they mount under one namespace.
+manage_mcp = FastMCP("manage")

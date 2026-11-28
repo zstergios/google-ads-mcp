@@ -9,3 +9,6 @@ namespaces:
   metadata: true
   labels: true
   assets: true
+  # Write tools for campaigns, budgets, ad groups, ads, keywords, bids,
+  # targeting, asset links and final URLs. Set to false for read-only mode.
+  manage: true

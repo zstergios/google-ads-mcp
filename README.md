@@ -2,6 +2,8 @@
 
 An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server that enables LLMs and AI agents to query and manage [Google Ads](https://developers.google.com/google-ads/api) accounts.
 
+> **Fork note:** this fork of [googleads/google-ads-mcp](https://github.com/googleads/google-ads-mcp) adds the `manage` namespace: account management tools for campaigns, budgets, ad groups, ads, keywords, bids, targeting, asset links and final URLs. They use the same Propose & Confirm workflow as the upstream mutate tools. See [Account Management Tools](#account-management-tools-manage).
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -11,6 +13,7 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server that e
   - [3. Configure Your MCP Client](#3-configure-your-mcp-client)
 - [Tools & Resources](#tools--resources)
   - [Available Tools](#available-tools)
+  - [Account Management Tools (`manage`)](#account-management-tools-manage)
   - [Available Resources](#available-resources)
 - [Configuration & Security](#configuration--security)
   - [Propose & Confirm Safety Workflow](#propose--confirm-safety-workflow)
@@ -168,6 +171,31 @@ By default, tools are mounted with their category namespace prefix (`<namespace>
 | `assets_upload_video_asset` | `assets` | Mutate | Uploads a local video file to YouTube via a background task so it can be referenced by video assets (local `stdio` mode only). |
 | `labels_manage_labels` | `labels` | Mutate | Creates, updates, and removes account labels. |
 | `labels_manage_label_associations` | `labels` | Mutate | Creates and removes label associations on `CAMPAIGN`, `CUSTOMER`, `AD_GROUP`, and `AD_GROUP_CRITERION` resources. |
+| `manage_replace_final_urls` | `manage` | Mutate | Finds text (usually a domain) in landing page URLs of ads, asset groups, keywords, assets, Smart campaigns and Dynamic Search Ads domains and replaces it, checking that the new pages respond. |
+| `manage_set_status` | `manage` | Mutate | Pauses or enables campaigns, ad groups, ads, keywords or asset groups. |
+| `manage_update_budget` | `manage` | Mutate | Changes a campaign budget amount in the account currency and warns when the budget is shared. |
+| `manage_mutate` | `manage` | Mutate | Creates, updates or removes any Google Ads resource (campaigns, budgets, ad groups, ads, keywords, negatives, bids, targeting, asset links, ...) in one atomic `GoogleAdsService.Mutate` request. |
+
+### Account Management Tools (`manage`)
+
+All `manage_*` tools follow the [Propose & Confirm](#propose--confirm-safety-workflow) workflow. The proposal is validated by Google Ads (`validate_only=True`) and shows each change with its current value where it can be read, so nothing changes before the user approves.
+
+- **`manage_replace_final_urls`**: for example `find="eshop.example.com"`, `replace="www.example.com"` moves every landing page to the new domain while keeping paths and query strings. The proposal lists each changed URL, the HTTP status of every new URL (redirects are reported, not followed, and only public hosts are requested), changes Google Ads would reject (`skipped`) and Shopping campaigns whose product links come from Merchant Center (`notes`). Limit it with `campaign_ids` or `scopes` (`ADS`, `ASSET_GROUPS`, `KEYWORDS`, `ASSETS`, `SMART_CAMPAIGNS`, `DSA_DOMAINS`). On confirmation the account is read again, so any change made in the meantime invalidates the checksum.
+- **`manage_set_status`**: `entity_type` is `CAMPAIGN`, `AD_GROUP`, `AD`, `KEYWORD` or `ASSET_GROUP`; ads and keywords use `{ad_group_id}~{id}` IDs.
+- **`manage_update_budget`**: give `campaign_id` or `budget_id` and the new `amount` (e.g. `15.5`).
+- **`manage_mutate`**: takes `operations` as Google Ads API JSON, one `MutateOperation` per item, in snake_case or camelCase:
+
+  ```json
+  [
+    {"campaign_operation": {"update": {"resource_name": "customers/1234567890/campaigns/111", "status": "PAUSED"}, "update_mask": "status"}},
+    {"ad_group_criterion_operation": {"create": {"ad_group": "customers/1234567890/adGroups/222", "status": "ENABLED", "keyword": {"text": "eshop development", "match_type": "PHRASE"}}}},
+    {"campaign_asset_operation": {"create": {"campaign": "customers/1234567890/campaigns/111", "asset": "customers/1234567890/assets/333", "field_type": "SITELINK"}}}
+  ]
+  ```
+
+  `update_mask` is computed from the fields set in `update` when omitted. Temporary resource names (`.../campaignBudgets/-1`) link resources created in the same request. Removals are flagged as irreversible in the proposal. With `partial_failure=True`, valid operations are committed even if others fail.
+
+To run the server read-only, set `manage: false` (together with `labels: false` and `assets: false`) in `tools_config.yaml`.
 
 ### Available Resources
 
@@ -184,7 +212,7 @@ By default, tools are mounted with their category namespace prefix (`<namespace>
 
 ### Propose & Confirm Safety Workflow
 
-All mutate tools (`assets_create_asset`, `assets_upload_video_asset`, `labels_manage_labels`, and `labels_manage_label_associations`) enforce a mandatory two-step safety workflow:
+All mutate tools (`assets_create_asset`, `assets_upload_video_asset`, `labels_manage_labels`, `labels_manage_label_associations`, and every `manage_*` tool) enforce a mandatory two-step safety workflow:
 
 1. **Propose (`validate_only=True`, default)**: Validates the operation (including a Google Ads API `validate_only` dry run where supported) without committing changes. Returns human-readable `change_items` and a cryptographic `checksum` bound to the `customer_id` and parameters.
 2. **Confirm (`validate_only=False`)**: After explicit user approval, pass the exact same parameters and `customer_id` along with the `checksum` from step 1. Missing or mismatched checksums are rejected before mutating the account.
@@ -218,6 +246,7 @@ namespaces:
   # Disable mutate categories for a strictly read-only deployment
   labels: false
   assets: false
+  manage: false
 ```
 
 ### Tool Call Auditability
